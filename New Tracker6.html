@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-User Smart Tracker (Glass Edition)</title>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore-compat.js"></script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <style>
+        :root { 
+            --primary: #FF6B6B; /* လူငယ်ဆန်သော ပန်းရောင် */
+            --secondary: #4ECDC4; /* စိမ်းပြာရောင် */
+            --warning: #FFE66D; 
+            --danger: #FF6B6B; 
+            --dark: #292f33; 
+            /* Glassmorphism အတွက် background gradient */
+            --bg-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            /* Glass card background */
+            --glass-bg: rgba(255, 255, 255, 0.1); 
+            --glass-border: rgba(255, 255, 255, 0.2);
+        }
+        
+        body { 
+            font-family: 'Poppins', sans-serif; /* ပိုပြီး ခေတ်မီသော Font */
+            background: var(--bg-gradient); 
+            margin: 0; 
+            color: white; /* စာသားအားလုံး အဖြူရောင် */
+            min-height: 100vh;
+        }
+        
+        .container { 
+            max-width: 500px; 
+            margin: auto; 
+            padding: 20px; 
+            position: relative; 
+        }
+        
+        /* Glass Card Style အားလုံးအတွက် */
+        .glass-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px); /* ဝါးဝါးလေးဖြစ်စေရန် */
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 20px;
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.2); /* အရိပ် */
+            padding: 20px;
+            margin-bottom: 20px;
+            transition: 0.3s;
+        }
+        
+        .glass-card:hover {
+            transform: translateY(-3px); /* Hover လုပ်လျှင် နည်းနည်းကြွတက်ရန် */
+        }
+
+        /* Dashboard */
+        .dashboard { 
+            text-align: center; 
+            position: relative; 
+            border-bottom: 3px solid var(--secondary); /* အောက်နားသတ် အရောင်လေး */
+        }
+        .settings-icon { position: absolute; top: 15px; right: 15px; color: rgba(255,255,255,0.6); cursor: pointer; transition: 0.3s; }
+        .settings-icon:hover { color: white; transform: rotate(90deg); }
+        .dashboard h1 { margin: 10px 0; color: white; font-size: 36px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+        .dashboard small { color: rgba(255,255,255,0.7); font-weight: bold; text-transform: uppercase; letter-spacing: 1px; }
+
+        /* Progress Bars */
+        .chart-box { padding: 15px; }
+        .progress-bar { height: 12px; background: rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; margin-top: 5px; border: 1px solid rgba(255,255,255,0.05); }
+        .progress-fill { height: 100%; transition: 0.5s; box-shadow: 0 0 10px rgba(255,255,255,0.2); }
+        .chart-box small { color: rgba(255,255,255,0.8); }
+
+        /* Input Elements */
+        input, select { 
+            width: 100%; 
+            padding: 14px; 
+            margin: 10px 0; 
+            border-radius: 12px; 
+            border: 1px solid var(--glass-border); 
+            font-size: 15px; 
+            box-sizing: border-box; 
+            background: rgba(255,255,255,0.05); /* Input ထဲကိုလည်း မှန်အကြည်စတိုင် */
+            color: white; 
+            outline: none;
+            transition: 0.3s;
+        }
+        input:focus, select:focus { border-color: var(--secondary); background: rgba(255,255,255,0.1); }
+        input::placeholder { color: rgba(255,255,255,0.4); }
+        select option { background: var(--dark); color: white; } /* Dropdown list နောက်ခံ */
+
+        /* Buttons */
+        .btn { 
+            padding: 16px; 
+            border: none; 
+            border-radius: 15px; 
+            color: white; 
+            font-weight: bold; 
+            cursor: pointer; 
+            width: 100%; 
+            font-size: 16px; 
+            margin-top: 10px; 
+            transition: 0.3s; 
+            text-transform: uppercase; 
+            letter-spacing: 1px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .btn:hover { transform: scale(1.02); box-shadow: 0 6px 20px rgba(0,0,0,0.3); }
+        .btn:active { transform: scale(0.98); }
+
+        /* Report Summary */
+        .report-summary { 
+            background: rgba(44, 62, 80, 0.5); /* ပိုမှောင်သော glass */
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .report-summary b { color: var(--warning); }
+        
+        /* History */
+        .history-card { padding: 15px; margin-bottom: 15px; }
+        .log-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 14px; }
+        .log-item:last-child { border-bottom: none; }
+        .history-card b { color: white; }
+        .del-btn { color: rgba(255,255,255,0.3); cursor: pointer; transition: 0.3s; }
+        .del-btn:hover { color: var(--danger); transform: scale(1.2); }
+
+        /* Modals */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); z-index: 2000; align-items: center; justify-content: center; }
+        .modal-content { 
+            background: rgba(255,255,255,0.05); /* Modal ကိုလည်း glass ဖြစ်စေရန် */
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            padding: 30px; 
+            border-radius: 25px; 
+            text-align: center; 
+            width: 85%; 
+            max-width: 320px; 
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4); 
+            color: white;
+            animation: modalIn 0.3s ease-out;
+        }
+        @keyframes modalIn { from { transform: translateY(-20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .modal-content h3 { margin-top: 0; color: white; font-size: 20px; }
+        .modal-content p { color: rgba(255,255,255,0.7); font-size: 14px; }
+        .pin-box { width: 100%; padding: 15px; margin: 15px 0 20px 0; border-radius: 12px; border: 1px solid var(--glass-border); text-align: center; font-size: 28px; letter-spacing: 15px; background: rgba(255,255,255,0.05); outline: none; box-sizing: border-box; color: white; }
+        .pin-box:focus { border-color: var(--secondary); }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<div class="container">
+    <div id="userTag" style="color:rgba(255,255,255,0.6); font-size: 11px; margin-bottom: 10px; padding-left: 5px; letter-spacing: 1px; font-weight: bold;"></div>
+    <div class="dashboard glass-card">
+        <span class="material-icons settings-icon" onclick="openSettings()">settings</span>
+        <small>စုစုပေါင်းလက်ကျန်ငွေ (50/30/20 Balance)</small>
+        <h1 id="totalBalanceDisp">0 K</h1>
+        <div id="resetTimer" style="color:var(--secondary); font-size: 11px; margin-top: 5px; font-weight: bold; text-shadow: 0 0 5px rgba(78,205,196,0.3);"></div>
+    </div>
+
+    <div class="chart-box glass-card">
+        <div style="display:flex; justify-content: space-between;"><small>Need (50%)</small><small id="needText">0</small></div>
+        <div class="progress-bar"><div id="needFill" class="progress-fill" style="background:var(--primary)"></div></div>
+        
+        <div style="display:flex; justify-content: space-between; margin-top:15px;"><small>Want (30%)</small><small id="wantText">0</small></div>
+        <div class="progress-bar"><div id="wantFill" class="progress-fill" style="background:var(--warning)"></div></div>
+        
+        <div style="display:flex; justify-content: space-between; margin-top:15px;"><small>Saving (20%)</small><small id="saveText">0</small></div>
+        <div class="progress-bar"><div id="saveFill" class="progress-fill" style="background:var(--secondary)"></div></div>
+    </div>
+
+    <div class="card glass-card">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <input type="number" id="incomeAmt" placeholder="ဝင်ငွေပမာဏ">
+            <select id="incomeType">
+                <option value="Salary">လစာ</option>
+                <option value="Extra">အပိုဝင်ငွေ</option>
+            </select>
+        </div>
+        <button class="btn" style="background:var(--secondary);" onclick="saveTransaction('IN')">ဝင်ငွေထည့်မည်</button>
+    </div>
+
+    <div class="card glass-card">
+        <select id="expCategory">
+            <option value="Need" data-sub="🍱 အစားအသောက်">🍱 အစားအသောက် (Need)</option>
+            <option value="Need" data-sub="🚌 သွားလာရေး">🚌 သွားလာရေး (Need)</option>
+            <option value="Need" data-sub="🏠 အိမ်/ဖုန်း/မီး">🏠 အိမ်/ဖုန်း/မီး (Need)</option>
+            <option value="Want" data-sub="☕ အပျော်အပါး">☕ အပျော်အပါး (Want)</option>
+            <option value="Want" data-sub="✨ အခြား">✨ အခြား (Want)</option>
+            <option value="Saving" data-sub="🏥 ကျန်းမာရေး">🏥 ကျန်းမာရေး (Saving)</option>
+        </select>
+        <input type="number" id="expAmt" placeholder="ပမာဏ">
+        <input type="text" id="expNote" placeholder="မှတ်ချက်">
+        <button class="btn" style="background:var(--primary);" onclick="saveTransaction('OUT')">အသုံးစရိတ်သိမ်းမည်</button>
+    </div>
+
+    <div class="report-summary glass-card">
+        <div style="display:flex; justify-content:space-between"><b>လချုပ်အကျဉ်းချုပ်</b> <span id="monthName"></span></div>
+        <hr style="opacity: 0.1; margin: 15px 0;">
+        <div style="display:flex; justify-content:space-between"><span>ဝင်ငွေ:</span> <b id="mIn" style="color:var(--secondary)">0</b></div>
+        <div style="display:flex; justify-content:space-between"><span>အသုံးစရိတ်:</span> <b id="mOut" style="color:var(--danger)">0</b></div>
+    </div>
+
+    <h4 style="margin: 20px 0 10px 10px; color:white; font-weight: 600;">မှတ်တမ်းများ</h4>
+    <div id="historyList"></div>
+</div>
+
+<div id="settingsModal" class="modal">
+    <div class="modal-content">
+        <h3>App Settings</h3>
+        <p>အသုံးပြုသူအမည်နှင့် လစာထုတ်ရက် သတ်မှတ်ပါ</p>
+        <div style="text-align: left; margin-top: 15px;">
+            <label><small>အသုံးပြုသူအမည် (ဒေတာမရောရန်)</small></label>
+            <input type="text" id="setUserName" placeholder="Eg. Mg Mg">
+            <label><small>လစာထုတ်ရက် (၁ - ၃၁)</small></label>
+            <input type="number" id="setDay" placeholder="5">
+            <label><small>Admin PIN အသစ်သတ်မှတ်ရန်</small></label>
+            <input type="password" id="setPin" placeholder="PIN နံပါတ် ၄ လုံး" maxlength="4">
+        </div>
+        <button class="btn" style="background:var(--secondary);" onclick="saveSettings()">သိမ်းဆည်းမည်</button>
+        <button class="btn" style="background:rgba(255,255,255,0.1); color:white;" onclick="closeModal('settingsModal')">ပိတ်မည်</button>
+    </div>
+</div>
+
+<div id="pinModal" class="modal">
+    <div class="modal-content">
+        <span class="material-icons" style="font-size: 50px; color: var(--danger); margin-bottom: 10px;">lock_person</span>
+        <h3>Admin Access</h3>
+        <p>စာရင်းဖျက်ရန် PIN နံပါတ် လိုအပ်ပါသည်</p>
+        <input type="password" id="pinInput" class="pin-box" placeholder="****" maxlength="4">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:15px; margin-top: 10px;">
+            <button class="btn" style="background:rgba(255,255,255,0.1); color:white; margin:0;" onclick="closeModal('pinModal')">CANCEL</button>
+            <button class="btn" style="background:var(--primary); margin:0;" onclick="confirmPin()">CONFIRM</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Firebase Config, Settings Load, AutoReset, Save, Load Data (functions အားလုံး အဟောင်းအတိုင်း ဘာမှမပြောင်းလဲပါ)
+    const firebaseConfig = { apiKey: "AIzaSyAnpm1rcRiJKz1cHfzEEwyrHpeLDMu-pIw", authDomain: "new-pos-system-cd358.firebaseapp.com", projectId: "new-pos-system-cd358", storageBucket: "new-pos-system-cd358.firebasestorage.app", messagingSenderId: "850496462463", appId: "1:850496462463:web:dce467c5ae49792b3d694a" };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    let pendingAction = null;
+
+    let userName = localStorage.getItem('userName') || "Guest";
+    let salaryDay = localStorage.getItem('salaryDay') || 5;
+    let customPin = localStorage.getItem('appPin') || "3690";
+
+    function openSettings() {
+        document.getElementById('setUserName').value = userName;
+        document.getElementById('setDay').value = salaryDay;
+        document.getElementById('setPin').value = customPin;
+        document.getElementById('settingsModal').style.display = "flex";
+    }
+
+    function saveSettings() {
+        userName = document.getElementById('setUserName').value || "Guest";
+        salaryDay = document.getElementById('setDay').value || 5;
+        customPin = document.getElementById('setPin').value || "3690";
+        localStorage.setItem('userName', userName);
+        localStorage.setItem('salaryDay', salaryDay);
+        localStorage.setItem('appPin', customPin);
+        alert("Settings သိမ်းဆည်းပြီးပါပြီ။");
+        location.reload();
+    }
+
+    function checkAutoReset() {
+        const now = new Date();
+        const day = now.getDate();
+        document.getElementById('resetTimer').innerText = "လစာထုတ်ရန် " + (salaryDay - day > 0 ? (salaryDay-day) + " ရက်လို" : "ယနေ့ Reset ချမည်");
+        
+        if (day == salaryDay && now.getHours() >= 17) {
+            const key = (now.getMonth() + 1) + "-" + now.getFullYear();
+            if (localStorage.getItem('lastReset') !== key) {
+                localStorage.setItem('lastReset', key);
+                alert("လစာထုတ်ချိန်ရောက်ပြီဖြစ်၍ Reset ချပေးလိုက်ပါပြီ။");
+            }
+        }
+    }
+
+    async function saveTransaction(type) {
+        const amtInput = type === 'IN' ? 'incomeAmt' : 'expAmt';
+        const amt = parseFloat(document.getElementById(amtInput).value);
+        if (!amt) return;
+        const date = new Date();
+        const data = { 
+            user: userName, 
+            type, amount: amt, 
+            month: (date.getMonth() + 1) + "-" + date.getFullYear(), 
+            date: date.toISOString().split('T')[0], 
+            timestamp: firebase.firestore.FieldValue.serverTimestamp() 
+        };
+        if (type === 'IN') data.category = document.getElementById('incomeType').value;
+        else {
+            const sel = document.getElementById('expCategory');
+            data.mainCategory = sel.value;
+            data.note = document.getElementById('expNote').value || sel.options[sel.selectedIndex].getAttribute('data-sub');
+        }
+        await db.collection("smartFinance").add(data);
+        document.getElementById(amtInput).value = ""; 
+        if(type === 'OUT') document.getElementById('expNote').value = "";
+    }
+
+    function loadData() {
+        document.getElementById('userTag').innerText = "USERNAME: " + userName.toUpperCase();
+        checkAutoReset();
+        db.collection("smartFinance").where("user", "==", userName).orderBy("timestamp", "desc").onSnapshot(snap => {
+            let mIn = 0, mOut = 0, nS = 0, wS = 0, sS = 0;
+            const currentMonth = (new Date().getMonth() + 1) + "-" + new Date().getFullYear();
+            let html = "";
+            snap.forEach(doc => {
+                const d = doc.data();
+                if (d.month === currentMonth) {
+                    if (d.type === 'IN') mIn += d.amount;
+                    else {
+                        mOut += d.amount;
+                        if (d.mainCategory === 'Need') nS += d.amount;
+                        if (d.mainCategory === 'Want') wS += d.amount;
+                        if (d.mainCategory === 'Saving') sS += d.amount;
+                    }
+                }
+                html += `<div class="history-card glass-card"><div class="log-item"><span><b>${d.date}</b> | ${d.type==='IN'?d.category:d.note}</span><span><b style="color:${d.type==='IN'?'var(--secondary)':'var(--primary)'}">${d.type==='IN'?'+':'-'}${d.amount.toLocaleString()}</b><i class="material-icons del-btn" style="vertical-align:middle; margin-left:12px; font-size: 20px;" onclick="askDelete('${doc.id}')">delete_outline</i></span></div></div>`;
+            });
+            const nRem = Math.max(0, (mIn * 0.5) - nS), wRem = Math.max(0, (mIn * 0.3) - wS), sRem = Math.max(0, (mIn * 0.2) - sS);
+            document.getElementById('totalBalanceDisp').innerText = (nRem + wRem + sRem).toLocaleString() + " K";
+            document.getElementById('mIn').innerText = mIn.toLocaleString() + " K";
+            document.getElementById('mOut').innerText = mOut.toLocaleString() + " K";
+            document.getElementById('monthName').innerText = currentMonth;
+            updateUI('need', mIn*0.5, nS, nRem); updateUI('want', mIn*0.3, wS, wRem); updateUI('save', mIn*0.2, sS, sRem);
+            document.getElementById('historyList').innerHTML = html;
+        });
+    }
+
+    function updateUI(id, target, spent, rem) {
+        document.getElementById(id+'Text').innerText = rem.toLocaleString() + " K ကျန်";
+        document.getElementById(id+'Fill').style.width = (target > 0 ? (spent/target)*100 : 0) + "%";
+    }
+
+    function askDelete(id) { pendingAction = id; document.getElementById('pinModal').style.display = "flex"; }
+    function closeModal(mId) { (mId ? document.getElementById(mId) : document.querySelectorAll('.modal').forEach(m => m.style.display = "none")); document.getElementById('pinInput').value = ""; }
+    function confirmPin() {
+        if (document.getElementById('pinInput').value === customPin) { db.collection("smartFinance").doc(pendingAction).delete(); closeModal(); }
+        else alert("PIN မှားယွင်းနေပါသည်");
+    }
+    loadData();
+</script>
+</body>
+</html>
